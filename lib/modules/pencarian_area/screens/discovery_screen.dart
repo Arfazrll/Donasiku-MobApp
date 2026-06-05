@@ -10,17 +10,20 @@ import '../widgets/radius_slider.dart';
 import '../widgets/empty_state.dart';
 import '../../../services/donation_service.dart';
 import '../../../services/auth_service.dart';
+import '../../../utils/app_error_handler.dart';
 import '../../../theme.dart';
 
 /// Layar utama Discovery Engine & Filtering
 class DiscoveryScreen extends StatefulWidget {
   final UserRole userRole;
   final bool isLocationVerified;
+  final bool isPreviewMode;
 
   const DiscoveryScreen({
     super.key,
     required this.userRole,
     this.isLocationVerified = true,
+    this.isPreviewMode = false,
   });
 
   @override
@@ -30,6 +33,7 @@ class DiscoveryScreen extends StatefulWidget {
 class _DiscoveryScreenState extends State<DiscoveryScreen> {
   final TextEditingController _searchController = TextEditingController();
   final MapController _mapController = MapController();
+  bool _isLoggingOut = false;
 
   @override
   void initState() {
@@ -54,12 +58,6 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
   Widget build(BuildContext context) {
     return Consumer<DiscoveryProvider>(
       builder: (context, provider, _) {
-        // Cek verifikasi lokasi (Penerima)
-        if (!provider.isLocationVerified &&
-            widget.userRole == UserRole.penerima) {
-          return _buildVerificationBlockedScreen();
-        }
-
         return Scaffold(
           backgroundColor: AppTheme.backgroundGrey,
           appBar: AppBar(
@@ -71,6 +69,29 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
             ),
             centerTitle: false,
             actions: [
+              if (widget.userRole == UserRole.guest)
+                IconButton(
+                  icon: _isLoggingOut
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: AppTheme.errorRed,
+                          ),
+                        )
+                      : const Icon(Icons.logout_rounded, color: AppTheme.errorRed),
+                  onPressed: _isLoggingOut
+                      ? null
+                      : () async {
+                          setState(() => _isLoggingOut = true);
+                          await AuthService().signOut();
+                          if (context.mounted) {
+                            Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+                          }
+                        },
+                  tooltip: 'Keluar dari Mode Tamu',
+                ),
               // Toggle view (list/map)
               Container(
                 margin: const EdgeInsets.only(right: 12),
@@ -164,6 +185,13 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                     // Admin status filter
                     if (widget.userRole == UserRole.admin)
                       _buildAdminStatusFilter(provider),
+
+                    if (widget.isPreviewMode)
+                      _buildRoleBanner(
+                        'Mode preview aktif. Akun Anda masih diverifikasi, jadi fitur permintaan hanya bisa dibaca.',
+                        Icons.visibility_off_rounded,
+                        AppTheme.amber,
+                      ),
 
                     // Category filter chips
                     Padding(
@@ -303,7 +331,8 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
         return DonationCard(
           item: item,
           userRole: widget.userRole,
-          onRequestTap: widget.userRole == UserRole.penerima
+          onRequestTap: widget.userRole == UserRole.penerima &&
+                  !widget.isPreviewMode
               ? () => _showRequestDialog(context, item)
               : null,
           onDetailTap: () => _showDetailDialog(context, item),
@@ -469,7 +498,8 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                         style: TextStyle(color: Colors.white)),
                   ),
                 ),
-                if (widget.userRole == UserRole.penerima) ...[
+                if (widget.userRole == UserRole.penerima &&
+                    !widget.isPreviewMode) ...[
                   const SizedBox(width: 10),
                   Expanded(
                     child: ElevatedButton(
@@ -583,7 +613,8 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                 const SizedBox(height: 24),
 
                 // Tombol aksi
-                if (widget.userRole == UserRole.penerima)
+                if (widget.userRole == UserRole.penerima &&
+                    !widget.isPreviewMode)
                   SizedBox(
                     width: double.infinity,
                     height: 48,
@@ -701,9 +732,7 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
                   onPressed: isSending ? null : () async {
                   final message = messageController.text.trim();
                   if (message.isEmpty) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Pesan tidak boleh kosong')),
-                    );
+                    AppErrorHandler.showWarning(context, 'Pesan tidak boleh kosong');
                     return;
                   }
 
@@ -727,26 +756,12 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
 
                     if (context.mounted) {
                       Navigator.pop(context);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: const Text('Permintaan berhasil dikirim! 🎉'),
-                          backgroundColor: AppTheme.successGreen,
-                          behavior: SnackBarBehavior.floating,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                      );
+                      AppErrorHandler.showSuccess(context, 'Permintaan berhasil dikirim! 🎉');
                     }
                   } catch (e) {
                     if (context.mounted) {
                       setDialogState(() => isSending = false);
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text('Gagal mengirim: $e'),
-                          backgroundColor: AppTheme.errorRed,
-                        ),
-                      );
+                      AppErrorHandler.showError(context, e);
                     }
                   }
                 },
@@ -878,47 +893,4 @@ class _DiscoveryScreenState extends State<DiscoveryScreen> {
     );
   }
 
-  /// Layar blokir untuk Penerima yang belum terverifikasi
-  Widget _buildVerificationBlockedScreen() {
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundGrey,
-      appBar: AppBar(
-        backgroundColor: AppTheme.white,
-        elevation: 0,
-        title: Text('Cari Barang Donasi',
-            style: AppTheme.headingSmall.copyWith(color: AppTheme.textDark)),
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(40),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: AppTheme.amber.withAlpha(20),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(Icons.hourglass_top_rounded,
-                    size: 56, color: AppTheme.amber),
-              ),
-              const SizedBox(height: 24),
-              Text(
-                'Menunggu Verifikasi',
-                style: AppTheme.headingMedium,
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Lokasi Anda sedang menunggu verifikasi Admin. Discovery akan aktif setelah lokasi diverifikasi.',
-                style: AppTheme.bodyMedium,
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }

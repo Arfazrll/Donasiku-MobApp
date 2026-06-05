@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../theme.dart';
 import '../../services/auth_service.dart';
+import '../../utils/app_error_handler.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import '../../widgets/donation_image.dart';
 
 class AdminDashboard extends StatefulWidget {
   const AdminDashboard({super.key});
@@ -20,18 +23,11 @@ class _AdminDashboardState extends State<AdminDashboard> {
         'isVerified': true,
       });
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Akun Penerima berhasil disetujui.'),
-            backgroundColor: AppTheme.emeraldGreen,
-          ),
-        );
+        AppErrorHandler.showSuccess(context, 'Akun Penerima berhasil disetujui.');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal menyetujui: $e')),
-        );
+        AppErrorHandler.showError(context, e);
       }
     }
   }
@@ -42,18 +38,11 @@ class _AdminDashboardState extends State<AdminDashboard> {
       // For MVP, we delete the firestore profile so they can't login as Penerima.
       await _firestore.collection('users').doc(uid).delete();
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Akun Penerima ditolak dan dihapus.'),
-            backgroundColor: AppTheme.errorRed,
-          ),
-        );
+        AppErrorHandler.showError(context, 'Akun Penerima ditolak dan dihapus.');
       }
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Gagal menolak: $e')),
-        );
+        AppErrorHandler.showError(context, e);
       }
     }
   }
@@ -85,18 +74,18 @@ class _AdminDashboardState extends State<AdminDashboard> {
             ),
             ClipRRect(
               borderRadius: const BorderRadius.vertical(bottom: Radius.circular(16)),
-              child: Image.network(
-                imageUrl,
+              child: DonationImage(
+                imageUrl: imageUrl,
                 fit: BoxFit.contain,
-                errorBuilder: (context, error, stackTrace) {
-                  return Container(
-                    height: 200,
-                    color: AppTheme.paleBlue,
-                    child: Center(
-                      child: Text('Gagal memuat gambar', style: AppTheme.bodySmall),
-                    ),
-                  );
-                },
+                height: 300,
+                width: double.infinity,
+                errorWidget: Container(
+                  height: 200,
+                  color: AppTheme.paleBlue,
+                  child: Center(
+                    child: Text('Gagal memuat gambar', style: AppTheme.bodySmall),
+                  ),
+                ),
               ),
             ),
           ],
@@ -139,7 +128,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
           }
 
           if (snapshot.hasError) {
-            return Center(child: Text('Terjadi Kesalahan: ${snapshot.error}'));
+            return Center(child: Text('Terjadi Kesalahan: ${AppErrorHandler.mapErrorToMessage(snapshot.error)}'));
           }
 
           final docs = snapshot.data?.docs ?? [];
@@ -176,6 +165,7 @@ class _AdminDashboardState extends State<AdminDashboard> {
               final String email = userData['email'] ?? 'Tanpa Email';
               final String ktpUrl = userData['ktpUrl'] ?? '';
               final String sktmUrl = userData['sktmUrl'] ?? '';
+              final String photoUrl = userData['photoUrl'] ?? '';
 
               return Container(
                 margin: const EdgeInsets.only(bottom: 16),
@@ -189,7 +179,12 @@ class _AdminDashboardState extends State<AdminDashboard> {
                         children: [
                           CircleAvatar(
                             backgroundColor: AppTheme.paleBlue,
-                            child: const Icon(Icons.person, color: AppTheme.primaryBlue),
+                            backgroundImage: photoUrl.isNotEmpty
+                                ? CachedNetworkImageProvider(photoUrl)
+                                : null,
+                            child: photoUrl.isNotEmpty
+                                ? null
+                                : const Icon(Icons.person, color: AppTheme.primaryBlue),
                           ),
                           const SizedBox(width: 12),
                           Expanded(

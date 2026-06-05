@@ -47,6 +47,11 @@ dependencies:
   geolocator: ^13.0.1
   provider: ^6.1.2
   http: ^1.2.2
+  device_info_plus: ^13.0.0
+  flutter_local_notifications: 18.0.1
+  timezone: 0.9.4
+  google_sign_in: 6.2.1
+  cached_network_image: ^3.4.1
 
 dev_dependencies:
   flutter_test:

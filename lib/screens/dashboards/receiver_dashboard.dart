@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../theme.dart';
 import '../../services/auth_service.dart';
 import '../../services/donation_service.dart';
@@ -7,7 +8,12 @@ import '../donation_detail_screen.dart';
 import '../../widgets/donation_image.dart';
 
 class ReceiverDashboard extends StatefulWidget {
-  const ReceiverDashboard({super.key});
+  final bool isPreviewMode;
+
+  const ReceiverDashboard({
+    super.key,
+    this.isPreviewMode = false,
+  });
 
   @override
   State<ReceiverDashboard> createState() => _ReceiverDashboardState();
@@ -18,7 +24,8 @@ class _ReceiverDashboardState extends State<ReceiverDashboard> {
   final DonationService _donationService = DonationService();
   String _selectedCategory = 'Semua';
   String _searchQuery = '';
-  String _userName = 'Penerima';
+  final String _userName = 'Penerima';
+  final String? _photoUrl = null;
   final TextEditingController _searchController = TextEditingController();
 
   final List<Map<String, dynamic>> _stepsData = [
@@ -58,20 +65,6 @@ class _ReceiverDashboardState extends State<ReceiverDashboard> {
   ];
 
   @override
-  void initState() {
-    super.initState();
-    _loadUserName();
-  }
-
-  Future<void> _loadUserName() async {
-    final user = _authService.currentUser;
-    if (user != null) {
-      final name = await _authService.getUserName(user.uid);
-      if (mounted) setState(() => _userName = name);
-    }
-  }
-
-  @override
   void dispose() {
     _searchController.dispose();
     super.dispose();
@@ -92,7 +85,6 @@ class _ReceiverDashboardState extends State<ReceiverDashboard> {
           var recentDonations = [];
           
           // Using sorting to guarantee 'Baru Ditambahkan' is actually recent.
-          // Note: In real production, this would be a separate query limit sorted by date.
           var sortedByDate = List<Donation>.from(allDonations)
             ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
             
@@ -128,41 +120,82 @@ class _ReceiverDashboardState extends State<ReceiverDashboard> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
+                        StreamBuilder<Map<String, dynamic>?>(
+                          stream: _authService.getUserProfileStream(_authService.currentUser?.uid ?? ''),
+                          builder: (context, profileSnapshot) {
+                            final profileData = profileSnapshot.data;
+                            final name = profileData?['name'] ?? _userName;
+                            final photo = profileData?['photoUrl'] ?? _photoUrl;
+
+                            return Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
-                                Text(
-                                  'Halo, $_userName 👋',
-                                  style: AppTheme.headingLarge.copyWith(fontSize: 24),
+                                Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'Halo, $name 👋',
+                                      style: AppTheme.headingLarge.copyWith(fontSize: 24),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      'Temukan barang yang Anda butuhkan',
+                                      style: AppTheme.bodyMedium,
+                                    ),
+                                  ],
                                 ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  'Temukan barang yang Anda butuhkan',
-                                  style: AppTheme.bodyMedium,
+                                Container(
+                                  padding: const EdgeInsets.all(2),
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: AppTheme.emeraldGreen.withAlpha(80), width: 2),
+                                  ),
+                                  child: CircleAvatar(
+                                    radius: 22,
+                                    backgroundColor: AppTheme.mintGreen,
+                                    backgroundImage: photo?.isNotEmpty == true
+                                        ? CachedNetworkImageProvider(photo!)
+                                        : null,
+                                    child: photo?.isNotEmpty == true
+                                        ? null
+                                        : Text(
+                                            name.isNotEmpty ? name[0].toUpperCase() : 'P',
+                                            style: AppTheme.headingMedium.copyWith(color: AppTheme.emeraldGreen, fontSize: 18),
+                                          ),
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
+                        ),
+                        const SizedBox(height: 24),
+                        if (widget.isPreviewMode) ...[
+                          Container(
+                            width: double.infinity,
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              color: AppTheme.amber.withAlpha(15),
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: AppTheme.amber.withAlpha(50)),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.remove_red_eye_rounded, color: AppTheme.amber),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'Akun Anda sedang diverifikasi. Anda bisa melihat halaman utama, tetapi belum bisa melakukan aksi apa pun.',
+                                    style: AppTheme.bodySmall.copyWith(
+                                      color: AppTheme.textDark,
+                                      fontWeight: FontWeight.w500,
+                                    ),
+                                  ),
                                 ),
                               ],
                             ),
-                            Container(
-                              padding: const EdgeInsets.all(2),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(color: AppTheme.emeraldGreen.withAlpha(80), width: 2),
-                              ),
-                              child: CircleAvatar(
-                                radius: 22,
-                                backgroundColor: AppTheme.mintGreen,
-                                child: Text(
-                                  _userName.isNotEmpty ? _userName[0].toUpperCase() : 'P',
-                                  style: AppTheme.headingMedium.copyWith(color: AppTheme.emeraldGreen, fontSize: 18),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 24),
+                          ),
+                          const SizedBox(height: 20),
+                        ],
                         // Search Bar
                         Container(
                           decoration: BoxDecoration(
@@ -487,7 +520,10 @@ class _ReceiverDashboardState extends State<ReceiverDashboard> {
         Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (context) => DonationDetailScreen(donation: donation),
+            builder: (context) => DonationDetailScreen(
+              donation: donation,
+              isReadOnly: widget.isPreviewMode,
+            ),
           ),
         );
       },
